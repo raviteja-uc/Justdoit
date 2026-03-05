@@ -1,0 +1,21 @@
+{
+  "name": "Daily Habit Builder",
+  "short_name": "HabitBuilder",
+  "description": "Build unstoppable habits",
+  "start_url": "/app",
+  "display": "standalone",
+  "background_color": "#0a0a0a",
+  "theme_color": "#80ff00",
+  "icons": [
+    {
+      "src": "/pwa-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/pwa-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
