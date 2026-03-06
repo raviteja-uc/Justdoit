@@ -1,13 +1,13 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useChallengeStore } from '@/stores/challengeStore';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 import { MoodType, MOOD_CONFIG, RuleEntry, DailyEntry } from '@/types/challenge';
 import { format } from 'date-fns';
-import { ArrowLeft, Camera, Video, Save } from 'lucide-react';
+import { ArrowLeft, Camera, Video, Save, ImageIcon } from 'lucide-react';
 
 function buildRuleEntries(ruleIds: string[], existingEntry?: DailyEntry): RuleEntry[] {
   return ruleIds.map(ruleId => {
@@ -91,40 +91,21 @@ function DailyCheckinContent() {
     return { path, previewUrl };
   };
 
-  const handlePhotoUpload = (ruleId: string) => {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = 'image/*';
-    input.capture = 'environment';
-    input.onchange = async (e) => {
-      const file = (e.target as HTMLInputElement).files?.[0];
-      if (file) {
-        const result = await uploadMedia(file);
-        if (result) {
-          setRuleEntries(prev => prev.map(re => (re.ruleId === ruleId ? { ...re, photoUrl: result.path } : re)));
-          if (result.previewUrl) setPhotoPreview(prev => ({ ...prev, [ruleId]: result.previewUrl }));
-        }
-      }
-    };
-    input.click();
-  };
+  const photoLibraryRefs = useRef<Record<string, HTMLInputElement | null>>({});
+  const photoCameraRefs = useRef<Record<string, HTMLInputElement | null>>({});
+  const videoRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
-  const handleVideoUpload = (ruleId: string) => {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = 'video/*';
-    input.capture = 'environment';
-    input.onchange = async (e) => {
-      const file = (e.target as HTMLInputElement).files?.[0];
-      if (file) {
-        const result = await uploadMedia(file);
-        if (result) {
-          setRuleEntries(prev => prev.map(re => (re.ruleId === ruleId ? { ...re, videoUrl: result.path } : re)));
-          if (result.previewUrl) setVideoPreview(prev => ({ ...prev, [ruleId]: result.previewUrl }));
-        }
+  const handleMediaFile = async (file: File, ruleId: string, type: 'photo' | 'video') => {
+    const result = await uploadMedia(file);
+    if (result) {
+      if (type === 'photo') {
+        setRuleEntries(prev => prev.map(re => (re.ruleId === ruleId ? { ...re, photoUrl: result.path } : re)));
+        if (result.previewUrl) setPhotoPreview(prev => ({ ...prev, [ruleId]: result.previewUrl }));
+      } else {
+        setRuleEntries(prev => prev.map(re => (re.ruleId === ruleId ? { ...re, videoUrl: result.path } : re)));
+        if (result.previewUrl) setVideoPreview(prev => ({ ...prev, [ruleId]: result.previewUrl }));
       }
-    };
-    input.click();
+    }
   };
 
   const handleSave = async () => {
@@ -215,14 +196,46 @@ function DailyCheckinContent() {
               <div className="ml-9 space-y-2">
                 {rule.requirements.includes('photo') && (
                   <div>
-                    <button
-                      onClick={() => handlePhotoUpload(rule.id)}
-                      className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                        entry?.photoUrl ? 'bg-[hsl(var(--status-complete)/0.2)] text-[hsl(var(--status-complete))]' : 'bg-secondary text-muted-foreground hover:text-foreground'
-                      }`}
-                    >
-                      <Camera size={14} /> {entry?.photoUrl ? 'Retake Photo' : 'Photo'}
-                    </button>
+                    {/* Hidden inputs: one for library (no capture), one for camera */}
+                    <input
+                      ref={el => { photoLibraryRefs.current[rule.id] = el; }}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={async e => {
+                        const file = e.target.files?.[0];
+                        if (file) await handleMediaFile(file, rule.id, 'photo');
+                        e.target.value = '';
+                      }}
+                    />
+                    <input
+                      ref={el => { photoCameraRefs.current[rule.id] = el; }}
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      className="hidden"
+                      onChange={async e => {
+                        const file = e.target.files?.[0];
+                        if (file) await handleMediaFile(file, rule.id, 'photo');
+                        e.target.value = '';
+                      }}
+                    />
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => photoLibraryRefs.current[rule.id]?.click()}
+                        className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                          entry?.photoUrl ? 'bg-[hsl(var(--status-complete)/0.2)] text-[hsl(var(--status-complete))]' : 'bg-secondary text-muted-foreground hover:text-foreground'
+                        }`}
+                      >
+                        <ImageIcon size={14} /> {entry?.photoUrl ? 'Change Photo' : 'Choose Photo'}
+                      </button>
+                      <button
+                        onClick={() => photoCameraRefs.current[rule.id]?.click()}
+                        className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-secondary text-muted-foreground hover:text-foreground transition-colors"
+                      >
+                        <Camera size={14} /> Take Photo
+                      </button>
+                    </div>
                     {photoPreview[rule.id] && (
                       <img
                         src={photoPreview[rule.id]}
@@ -234,13 +247,24 @@ function DailyCheckinContent() {
                 )}
                 {rule.requirements.includes('video') && (
                   <div>
+                    <input
+                      ref={el => { videoRefs.current[rule.id] = el; }}
+                      type="file"
+                      accept="video/*"
+                      className="hidden"
+                      onChange={async e => {
+                        const file = e.target.files?.[0];
+                        if (file) await handleMediaFile(file, rule.id, 'video');
+                        e.target.value = '';
+                      }}
+                    />
                     <button
-                      onClick={() => handleVideoUpload(rule.id)}
+                      onClick={() => videoRefs.current[rule.id]?.click()}
                       className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                         entry?.videoUrl ? 'bg-[hsl(var(--status-complete)/0.2)] text-[hsl(var(--status-complete))]' : 'bg-secondary text-muted-foreground hover:text-foreground'
                       }`}
                     >
-                      <Video size={14} /> {entry?.videoUrl ? 'Retake Video' : 'Video'}
+                      <Video size={14} /> {entry?.videoUrl ? 'Change Video' : 'Video'}
                     </button>
                     {videoPreview[rule.id] && (
                       <video

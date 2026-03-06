@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useChallengeStore } from '@/stores/challengeStore';
-import { PlusCircle, Flame, ChevronRight, Zap } from 'lucide-react';
+import { PlusCircle, Flame, ChevronRight, Zap, Pencil } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
 
 export default function HomePage() {
@@ -55,24 +55,32 @@ export default function HomePage() {
           </div>
 
           {activeChallenges.map(challenge => (
-            <button
-              key={challenge.id}
-              onClick={() => router.push(`/app/check-in?id=${challenge.id}`)}
-              className="w-full bg-card border border-border rounded-xl p-4 flex items-center justify-between card-hover text-left"
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
+            <div key={challenge.id} className="w-full bg-card border border-border rounded-xl p-4 flex items-center justify-between">
+              <button
+                onClick={() => router.push(`/app/check-in?id=${challenge.id}`)}
+                className="flex items-center gap-3 flex-1 text-left min-w-0"
+              >
+                <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
                   <Flame className="text-primary" size={20} />
                 </div>
-                <div>
-                  <p className="font-bold text-sm">{challenge.name}</p>
+                <div className="min-w-0">
+                  <p className="font-bold text-sm truncate">{challenge.name}</p>
                   <p className="text-muted-foreground text-xs">
                     {challenge.rules.length} rule{challenge.rules.length !== 1 ? 's' : ''} · ends {format(parseISO(challenge.endDate), 'MMM d')}
                   </p>
                 </div>
+              </button>
+              <div className="flex items-center gap-1 shrink-0 ml-2">
+                <button
+                  onClick={() => router.push(`/app/challenges/${challenge.id}/edit`)}
+                  className="p-2 text-muted-foreground hover:text-foreground transition-colors"
+                  title="Edit challenge"
+                >
+                  <Pencil size={15} />
+                </button>
+                <ChevronRight size={18} className="text-muted-foreground" />
               </div>
-              <ChevronRight size={18} className="text-muted-foreground" />
-            </button>
+            </div>
           ))}
         </div>
       )}

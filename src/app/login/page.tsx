@@ -1,18 +1,22 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { supabase } from '@/integrations/supabase/client';
-import { Zap, Mail, Lock, Loader2 } from 'lucide-react';
+import { Zap, Mail, Lock, Loader2, ArrowLeft } from 'lucide-react';
+import { Suspense } from 'react';
 
-export default function LoginPage() {
+function LoginContent() {
   const router = useRouter();
-  const [isSignUp, setIsSignUp] = useState(false);
+  const params = useSearchParams();
+  const resetSuccess = params.get('reset') === 'success';
+
+  const [mode, setMode] = useState<'login' | 'signup' | 'forgot'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState(resetSuccess ? 'Password updated! Please sign in.' : '');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -20,7 +24,7 @@ export default function LoginPage() {
     setMessage('');
     setLoading(true);
 
-    if (isSignUp) {
+    if (mode === 'signup') {
       const { error } = await supabase.auth.signUp({
         email,
         password,
@@ -28,10 +32,17 @@ export default function LoginPage() {
       });
       if (error) setError(error.message);
       else setMessage('Check your email to confirm your account.');
-    } else {
+    } else if (mode === 'login') {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) setError(error.message);
       else router.push('/app');
+    } else {
+      // forgot password
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: `${window.location.origin}/auth/reset`,
+      });
+      if (error) setError(error.message);
+      else setMessage('Check your email for a password reset link.');
     }
 
     setLoading(false);
@@ -48,9 +59,18 @@ export default function LoginPage() {
             Just Do It<span className="text-primary">.</span>
           </h1>
           <p className="text-muted-foreground text-sm mt-1">
-            {isSignUp ? 'Create your account' : 'Welcome back'}
+            {mode === 'signup' ? 'Create your account' : mode === 'forgot' ? 'Reset your password' : 'Welcome back'}
           </p>
         </div>
+
+        {mode === 'forgot' && (
+          <button
+            onClick={() => { setMode('login'); setError(''); setMessage(''); }}
+            className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground mb-4 transition-colors"
+          >
+            <ArrowLeft size={14} /> Back to sign in
+          </button>
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="relative">
@@ -64,18 +84,33 @@ export default function LoginPage() {
               className="w-full bg-card border border-border rounded-xl pl-11 pr-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50 placeholder:text-muted-foreground/50"
             />
           </div>
-          <div className="relative">
-            <Lock size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" />
-            <input
-              type="password"
-              value={password}
-              onChange={e => setPassword(e.target.value)}
-              placeholder="Password"
-              required
-              minLength={6}
-              className="w-full bg-card border border-border rounded-xl pl-11 pr-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50 placeholder:text-muted-foreground/50"
-            />
-          </div>
+
+          {mode !== 'forgot' && (
+            <div className="relative">
+              <Lock size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" />
+              <input
+                type="password"
+                value={password}
+                onChange={e => setPassword(e.target.value)}
+                placeholder="Password"
+                required
+                minLength={6}
+                className="w-full bg-card border border-border rounded-xl pl-11 pr-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50 placeholder:text-muted-foreground/50"
+              />
+            </div>
+          )}
+
+          {mode === 'login' && (
+            <div className="text-right -mt-1">
+              <button
+                type="button"
+                onClick={() => { setMode('forgot'); setError(''); setMessage(''); }}
+                className="text-xs text-muted-foreground hover:text-primary transition-colors"
+              >
+                Forgot password?
+              </button>
+            </div>
+          )}
 
           {error && <p className="text-destructive text-xs font-semibold">{error}</p>}
           {message && <p className="text-[hsl(var(--status-complete))] text-xs font-semibold">{message}</p>}
@@ -86,20 +121,34 @@ export default function LoginPage() {
             className="w-full bg-primary text-primary-foreground py-3 rounded-xl font-bold uppercase tracking-wide text-sm flex items-center justify-center gap-2 hover:opacity-90 transition-opacity disabled:opacity-50"
           >
             {loading && <Loader2 size={16} className="animate-spin" />}
-            {isSignUp ? 'Sign Up' : 'Sign In'}
+            {mode === 'signup' ? 'Sign Up' : mode === 'forgot' ? 'Send Reset Link' : 'Sign In'}
           </button>
         </form>
 
-        <p className="text-center text-sm text-muted-foreground mt-6">
-          {isSignUp ? 'Already have an account?' : "Don't have an account?"}{' '}
-          <button
-            onClick={() => { setIsSignUp(!isSignUp); setError(''); setMessage(''); }}
-            className="text-primary font-semibold hover:opacity-80"
-          >
-            {isSignUp ? 'Sign In' : 'Sign Up'}
-          </button>
-        </p>
+        {mode !== 'forgot' && (
+          <p className="text-center text-sm text-muted-foreground mt-6">
+            {mode === 'signup' ? 'Already have an account?' : "Don't have an account?"}{' '}
+            <button
+              onClick={() => { setMode(mode === 'signup' ? 'login' : 'signup'); setError(''); setMessage(''); }}
+              className="text-primary font-semibold hover:opacity-80"
+            >
+              {mode === 'signup' ? 'Sign In' : 'Sign Up'}
+            </button>
+          </p>
+        )}
       </div>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+      </div>
+    }>
+      <LoginContent />
+    </Suspense>
   );
 }
